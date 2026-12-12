@@ -8,11 +8,11 @@ Kept in three parts, because the three move independently:
 - **T - tutor.** Errors of the tutor: wording, data, sources, pointers.
 
 Records were kept during the session and written at the end of each major step.
-This file covers steps 1 to 5: eleven tasks and three repetition tasks (34 items).
+This file covers steps 1 to 6: thirteen tasks and three repetition tasks (40 items).
 
 ---
 
-## E - execution (6)
+## E - execution (7)
 
 | # | What happened | Note |
 |---|---|---|
@@ -22,6 +22,7 @@ This file covers steps 1 to 5: eleven tasks and three repetition tasks (34 items
 | E4 | Task 6, item 3 - the value of `run_total` in the row `id` = 9 asked; the reason was given (the latest date, so the sum of all `delivery_items.total`) and no number | Accepted: the reason is right and the value, 18390.00, is the sum already known. A reason instead of the value asked, the reverse of E1 and E7 of topic 6 |
 | E5 | Task 9, item 2 - `row_number` in the row `delivery_items.id` = 6, whose `total` is 2580.00 and which has two larger values in site 1 - answered 4 | Closed with one question: how many rows of site 1 have a larger `delivery_items.total` (2). Then 3 |
 | E6 | Task 10, item 2 - `lag` in the row `delivery_items.id` = 10 - answered NULL; the row was taken as the first of its partition without looking at the dates (row 11 has the earlier date) | Closed with one question: which of rows 10 and 11 is earlier by `deliveries.delivery_date` (11). The student: he had not noticed. Then 297. A check of the data skipped, mechanism known |
+| E7 | Task 12, item 3 and task 13, item 3 - the values typed as 2584 followed by two brackets, and as 184,50 with a comma | Typing slips, both accepted as 2584 and 184.50. Both values were right |
 
 ---
 
@@ -67,7 +68,10 @@ the student's way of learning; he had to correct it over several messages. T5 is
 (which function), as T13 and T14 of topic 6. T6 is a slip in a message. Step 5 (`lag` and `lead`, tasks
 10 and 11) had one wrong answer of the student (E6) and no gap of understanding; the
 tie-break `di.id` in the window `ORDER BY` kept the order of two peers fixed, and the
-answers for rows 2 and 3 were right.
+answers for rows 2 and 3 were right. Step 6 (`first_value` and `last_value`, tasks 12
+and 13) had no wrong answer; the trap of the default frame (`last_value` returning the
+current row's own value) held on the first send, as the frame of task 5 (U2) had been
+explained earlier.
 
 ---
 
