@@ -103,7 +103,8 @@ address is not allowed). On 2026-11-15 the numbers and titles 3.5, 4.2.8, 9.22 a
 Sorting Rows (ORDER BY), page `queries-order.html`, were confirmed against search
 excerpts of the version 17 pages; the pages were not read to the end. On 2026-12-08
 the excerpt of the version 17 page `functions-window.html` (9.22, Table 9.65) gave the
-descriptions of `row_number`, `rank` and `dense_rank` used in step 4. 7.2.5 is still
+descriptions of `row_number`, `rank` and `dense_rank` used in step 4, and on 2026-12-12
+the descriptions of `lag` and `lead` used in step 5. 7.2.5 is still
 unchecked. Anchors inside the pages are not given. The summaries of tasks 1 to 4 were
 written from memory and agree with the excerpts seen later (3.5: the rows a window
 sees, `PARTITION BY`, the default frame).
@@ -492,28 +493,137 @@ Items:
 
 ---
 
-## 7. Practice
+## 7. Step 5: lag and lead
 
-- Nine tasks and three repetition tasks, 27 items, steps 1 to 4.
+Tasks 10 and 11, both a prediction of a given query. Documentation: PostgreSQL 17, 9.22
+Window Functions, Table 9.65 (page
+https://www.postgresql.org/docs/17/functions-window.html, excerpt only). By the
+excerpt: `lag(value, offset, default)` returns `value` evaluated at the row `offset`
+rows before the current row within the partition, and `default` if there is no such
+row; `lead` is the same for rows after the current row; if omitted, `offset` is 1 and
+`default` is NULL.
+
+**7.1 lag (task 10).**
+
+```sql
+SELECT di.id AS id,
+       di.site_id AS site_id,
+       d.delivery_date AS delivery_date,
+       di.total AS total,
+       lag(di.total) OVER (PARTITION BY di.site_id
+                           ORDER BY d.delivery_date, di.id) AS prev_total
+FROM delivery_items AS di
+INNER JOIN deliveries AS d ON d.id = di.delivery_id
+ORDER BY di.id;
+```
+
+Run on the live database (2026-12-12): 11 rows.
+
+| `delivery_items.id` | `site_id` | `delivery_date` | `total` | `prev_total` |
+|---|---|---|---|---|
+| 1 | 1 | 2025-03-18 | 2584.00 | NULL |
+| 2 | 1 | 2025-03-18 | 178.00 | 2584.00 |
+| 3 | 1 | 2025-04-02 | 6396.00 | 178.00 |
+| 4 | 1 | 2025-04-05 | 2282.50 | 6396.00 |
+| 5 | 1 | 2025-04-05 | 384.00 | 2282.50 |
+| 6 | 1 | 2025-05-12 | 2580.00 | 384.00 |
+| 7 | 3 | 2025-05-12 | 2840.00 | NULL |
+| 8 | 3 | 2026-01-20 | 408.00 | 2840.00 |
+| 9 | 3 | 2026-02-11 | 256.00 | 408.00 |
+| 10 | 2 | 2024-10-03 | 184.50 | 297.00 |
+| 11 | 2 | 2024-09-20 | 297.00 | NULL |
+
+- The first row of every partition has no row before it, so `lag` returns the default,
+  NULL here (rows 1, 7 and 11). The partition is by `delivery_items.site_id`, so the
+  last row of site 1 (row 6) is not the row before row 7.
+- The order inside the partition is by `deliveries.delivery_date`, not by `id`: in site
+  2 the row 11 (2024-09-20) comes before the row 10 (2024-10-03), so row 10 gets 297.00.
+- The window `ORDER BY` has a second expression, `di.id`. Rows 1 and 2 have one date;
+  the later expression puts row 1 before row 2, so the previous row of row 2 is row 1
+  (the rule of 7.5: later expressions order the rows equal by the earlier ones). Without
+  `di.id` the order of two peers is not set by the `ORDER BY` (assessment); the task
+  avoids that case.
+
+Items:
+
+1. `prev_total` in the row `id` = 1: NULL, right.
+2. `prev_total` in the row `id` = 10: the first answer was NULL (the order by date in
+   site 2 was not checked, E6). Closed with one question: which of rows 10 and 11 is
+   earlier by `deliveries.delivery_date` (11). Then 297. The student said he had not
+   noticed.
+3. `prev_total` in the row `id` = 2: 2584, right.
+4. `prev_total` in the row `id` = 3: 178, right.
+
+**7.2 lead, offset and default (task 11).**
+
+```sql
+SELECT di.id AS id,
+       di.site_id AS site_id,
+       di.total AS total,
+       lead(di.total, 1, 0) OVER w AS next_total,
+       lead(di.total, 2) OVER w AS next2_total
+FROM delivery_items AS di
+INNER JOIN deliveries AS d ON d.id = di.delivery_id
+WINDOW w AS (PARTITION BY di.site_id ORDER BY d.delivery_date, di.id)
+ORDER BY di.id;
+```
+
+Run on the live database (2026-12-12): 11 rows.
+
+| `delivery_items.id` | `site_id` | `total` | `next_total` | `next2_total` |
+|---|---|---|---|---|
+| 1 | 1 | 2584.00 | 178.00 | 6396.00 |
+| 2 | 1 | 178.00 | 6396.00 | 2282.50 |
+| 3 | 1 | 6396.00 | 2282.50 | 384.00 |
+| 4 | 1 | 2282.50 | 384.00 | 2580.00 |
+| 5 | 1 | 384.00 | 2580.00 | NULL |
+| 6 | 1 | 2580.00 | 0 | NULL |
+| 7 | 3 | 2840.00 | 408.00 | 256.00 |
+| 8 | 3 | 408.00 | 256.00 | NULL |
+| 9 | 3 | 256.00 | 0 | NULL |
+| 10 | 2 | 184.50 | 0 | NULL |
+| 11 | 2 | 297.00 | 184.50 | NULL |
+
+- The order in each partition: site 1 rows 1, 2, 3, 4, 5, 6; site 3 rows 7, 8, 9; site 2
+  rows 11, 10. `lead(di.total, 1, 0)` takes the next row in that order and gives the
+  third argument, 0, for the last row of a partition (rows 6, 9 and 10). The run shows
+  it as 0.
+- `lead(di.total, 2)` looks two rows ahead and has no third argument, so the default is
+  NULL for the last two rows of every partition (rows 5 and 6, rows 8 and 9, row 10, and
+  row 11, which is the first of two rows).
+- One `WINDOW w AS (...)` serves both calls.
+
+Items, all three right on the first send:
+
+1. `next_total` in the row `id` = 9: 0.
+2. `next2_total` in the row `id` = 5: NULL.
+3. `next2_total` in the row `id` = 1: 6396.
+
+---
+
+## 8. Practice
+
+- Eleven tasks and three repetition tasks, 34 items, steps 1 to 5.
 - The student wrote the query in tasks 3 and 4 and in R2, right on the first send each
   time. In tasks 8 and 9 the first sends were wrong (the window without `PARTITION BY`,
   or `ORDER BY di.site_id` in its place) and the right query came after narrowing
   questions (4 and 1).
 - The student asked for the rule to be explained after two wrong answers in task 5
-  (the default frame with peers), and then set the order of work (section 8).
+  (the default frame with peers), and then set the order of work (section 10).
 - Questions of the student in this topic: the purpose of window functions, examples of
   where they are used without code, the full path of the topic files in the
   repository (`07-window-functions/notes_07.md` and so on, from `context_07.md`
   section 5; the folder layout of the repository was not seen), how many tasks were
-  done, and one repetition task for each item already covered. Answered in the chat
+  done, one repetition task for each item already covered, and a Russian translation of the
+  definition of `lag` from the page (given in the chat as a plain translation). Answered in the chat
   (tutor's own suggestions, not from the documentation).
-- Tasks 1 to 9 and R1 to R3 were checked by the tutor on the live database (task 8
+- Tasks 1 to 11 and R1 to R3 were checked by the tutor on the live database (task 8
   after a connection timeout, 1.5).
 - PGExercises: no change since topic 6 (`context_07.md`, 7.4).
 
 ---
 
-## 8. Open questions
+## 9. Open questions
 
 1. **No migration history in the remote project** (1.4). Carried from topic 5.
 2. **Which revision is in force.** Item 8 of this topic adds a third query
@@ -541,7 +651,7 @@ Items:
 
 ---
 
-## 9. How the tutoring should run
+## 10. How the tutoring should run
 
 Carried from topic 4:
 
