@@ -104,7 +104,8 @@ Sorting Rows (ORDER BY), page `queries-order.html`, were confirmed against searc
 excerpts of the version 17 pages; the pages were not read to the end. On 2026-12-08
 the excerpt of the version 17 page `functions-window.html` (9.22, Table 9.65) gave the
 descriptions of `row_number`, `rank` and `dense_rank` used in step 4, and on 2026-12-12
-the descriptions of `lag` and `lead` used in step 5. 7.2.5 is still
+the descriptions of `lag` and `lead` used in step 5 and the text about `first_value`,
+`last_value` and the window frame used in step 6. 7.2.5 is still
 unchecked. Anchors inside the pages are not given. The summaries of tasks 1 to 4 were
 written from memory and agree with the excerpts seen later (3.5: the rows a window
 sees, `PARTITION BY`, the default frame).
@@ -601,29 +602,128 @@ Items, all three right on the first send:
 
 ---
 
-## 8. Practice
+## 8. Step 6: first_value, last_value and the frame
 
-- Eleven tasks and three repetition tasks, 34 items, steps 1 to 5.
+Tasks 12 and 13, both a prediction of a given query. Documentation: PostgreSQL 17, 9.22
+Window Functions, Table 9.65 and the paragraph under it (page
+https://www.postgresql.org/docs/17/functions-window.html, excerpt only). By the excerpt:
+`first_value(value)` is `value` at the first row of the window frame, `last_value(value)`
+at the last row of the frame; they consider only the rows of the frame, which by default
+runs from the start of the partition through the last peer of the current row; this is
+likely to give unhelpful results for `last_value`, and the frame can be redefined with a
+frame specification (`RANGE`, `ROWS` or `GROUPS`) in `OVER`. The form for the whole
+partition, `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`, was read in an
+excerpt of the version 18 page, not of version 17 (unchecked for 17).
+
+**8.1 The default frame (task 12).**
+
+```sql
+SELECT di.id AS id,
+       di.site_id AS site_id,
+       di.total AS total,
+       first_value(di.total) OVER w AS first_total,
+       last_value(di.total) OVER w AS last_total
+FROM delivery_items AS di
+INNER JOIN deliveries AS d ON d.id = di.delivery_id
+WINDOW w AS (PARTITION BY di.site_id ORDER BY d.delivery_date, di.id)
+ORDER BY di.id;
+```
+
+Run on the live database (2026-12-12): 11 rows.
+
+| `delivery_items.id` | `site_id` | `total` | `first_total` | `last_total` |
+|---|---|---|---|---|
+| 1 | 1 | 2584.00 | 2584.00 | 2584.00 |
+| 2 | 1 | 178.00 | 2584.00 | 178.00 |
+| 3 | 1 | 6396.00 | 2584.00 | 6396.00 |
+| 4 | 1 | 2282.50 | 2584.00 | 2282.50 |
+| 5 | 1 | 384.00 | 2584.00 | 384.00 |
+| 6 | 1 | 2580.00 | 2584.00 | 2580.00 |
+| 7 | 3 | 2840.00 | 2840.00 | 2840.00 |
+| 8 | 3 | 408.00 | 2840.00 | 408.00 |
+| 9 | 3 | 256.00 | 2840.00 | 256.00 |
+| 10 | 2 | 184.50 | 297.00 | 184.50 |
+| 11 | 2 | 297.00 | 297.00 | 297.00 |
+
+- The window `ORDER BY` ends with `di.id`, so no two rows are peers. The default frame
+  ends on the current row itself, and `last_value` returns the current row's own value:
+  `last_total` equals `total` in every row. This is the trap of the default frame, not
+  the last row of the partition.
+- `first_value` starts from the first row of the partition, so `first_total` is the same
+  in every row of a site (2584.00, 2840.00, 297.00).
+- With peers in the window `ORDER BY` the frame would end on the last peer; the task
+  avoids that case, because the order of two peers is not set by the `ORDER BY`
+  (assessment).
+
+Items, all three right on the first send:
+
+1. `first_total` in the row `id` = 5: 2584.
+2. `last_total` in the row `id` = 2: 178.
+3. `last_total` in the row `id` = 1: 2584 (typed as 2584 followed by two brackets,
+   accepted, E7).
+
+**8.2 The whole partition as the frame (task 13).**
+
+```sql
+SELECT di.id AS id,
+       di.site_id AS site_id,
+       di.total AS total,
+       first_value(di.total) OVER w AS first_total,
+       last_value(di.total) OVER w AS last_total
+FROM delivery_items AS di
+INNER JOIN deliveries AS d ON d.id = di.delivery_id
+WINDOW w AS (PARTITION BY di.site_id
+             ORDER BY d.delivery_date, di.id
+             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+ORDER BY di.id;
+```
+
+Run on the live database (2026-12-12): `first_total` as in 8.1; `last_total` is 2580.00 in rows 1
+to 6 (the last row of site 1 is row 6), 256.00 in rows 7 to 9 (row 9), 184.50 in rows 10
+and 11 (row 10, the later date of site 2).
+
+- `UNBOUNDED PRECEDING` is the first row of the partition, `UNBOUNDED FOLLOWING` the last
+  row of the partition, `ROWS` counts rows and not peers. The frame is the whole
+  partition for every row, so `last_value` gives the same value for every row of a
+  site.
+- In both queries the frame starts at the start of the partition, so `first_value` is
+  the same. If the start of the frame is moved (for example two rows back or the current
+  row), the first row of the frame differs from row to row (step 7). The student asked
+  whether `first_total` is the first row of each frame; the answer was yes for both
+  queries.
+
+Items, all three right on the first send:
+
+1. `last_total` in the row `id` = 1: 2580.
+2. `last_total` in the row `id` = 8: 256.
+3. `last_total` in the row `id` = 11: 184,50 (a decimal comma, accepted as 184.50, E8).
+
+---
+
+## 9. Practice
+
+- Thirteen tasks and three repetition tasks, 40 items, steps 1 to 6.
 - The student wrote the query in tasks 3 and 4 and in R2, right on the first send each
   time. In tasks 8 and 9 the first sends were wrong (the window without `PARTITION BY`,
   or `ORDER BY di.site_id` in its place) and the right query came after narrowing
   questions (4 and 1).
 - The student asked for the rule to be explained after two wrong answers in task 5
-  (the default frame with peers), and then set the order of work (section 10).
+  (the default frame with peers), and then set the order of work (section 11).
 - Questions of the student in this topic: the purpose of window functions, examples of
   where they are used without code, the full path of the topic files in the
   repository (`07-window-functions/notes_07.md` and so on, from `context_07.md`
   section 5; the folder layout of the repository was not seen), how many tasks were
-  done, one repetition task for each item already covered, and a Russian translation of the
-  definition of `lag` from the page (given in the chat as a plain translation). Answered in the chat
+  done, one repetition task for each item already covered, a Russian translation of the
+  definition of `lag` from the page (given in the chat as a plain translation), and
+  whether `first_value` is the first row of each frame (step 6). Answered in the chat
   (tutor's own suggestions, not from the documentation).
-- Tasks 1 to 11 and R1 to R3 were checked by the tutor on the live database (task 8
+- Tasks 1 to 13 and R1 to R3 were checked by the tutor on the live database (task 8
   after a connection timeout, 1.5).
 - PGExercises: no change since topic 6 (`context_07.md`, 7.4).
 
 ---
 
-## 9. Open questions
+## 10. Open questions
 
 1. **No migration history in the remote project** (1.4). Carried from topic 5.
 2. **Which revision is in force.** Item 8 of this topic adds a third query
@@ -651,7 +751,7 @@ Items, all three right on the first send:
 
 ---
 
-## 10. How the tutoring should run
+## 11. How the tutoring should run
 
 Carried from topic 4:
 
