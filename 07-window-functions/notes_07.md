@@ -63,6 +63,15 @@ delivery is `deliveries.delivery_date`; `deliveries` has no `site_id`;
 Assessment, not fact: `supabase db push` into this project would try to apply every
 migration from the start and fail on the first `CREATE TABLE`.
 
+**1.5 Live database connection, 2026-12-08 and 2026-12-12.** On 2026-12-08 three queries
+in a row failed with `Connection terminated due to connection timeout`, while
+`get_project` reported the project `ACTIVE_HEALTHY` (PostgreSQL 17.11). The fourth
+query, sent after the student asked to try again, ran and returned the expected rows.
+Cause unknown (assessment: a connection that had gone cold after an idle period; not
+verified). Row counts were not checked again after 2026-11-11; the rows of
+`delivery_items` and `deliveries` read by the queries of steps 3 and 4 equal the table
+of 1.3. The queries of task 9 (2026-12-12) ran at once.
+
 ---
 
 ## 2. Plan of the topic
@@ -92,7 +101,9 @@ aggregates, `WITH RECURSIVE`, `LATERAL`.
 Window Function Processing. The tutor cannot fetch the pages of version 17 (the
 address is not allowed). On 2026-11-15 the numbers and titles 3.5, 4.2.8, 9.22 and 7.5
 Sorting Rows (ORDER BY), page `queries-order.html`, were confirmed against search
-excerpts of the version 17 pages; the pages were not read to the end. 7.2.5 is still
+excerpts of the version 17 pages; the pages were not read to the end. On 2026-12-08
+the excerpt of the version 17 page `functions-window.html` (9.22, Table 9.65) gave the
+descriptions of `row_number`, `rank` and `dense_rank` used in step 4. 7.2.5 is still
 unchecked. Anchors inside the pages are not given. The summaries of tasks 1 to 4 were
 written from memory and agree with the excerpts seen later (3.5: the rows a window
 sees, `PARTITION BY`, the default frame).
@@ -365,11 +376,129 @@ on the first send. Run on the live database.
 
 ---
 
-## 6. Practice
+## 6. Step 4: row_number, rank, dense_rank
 
-- Seven tasks and three repetition tasks, 21 items, steps 1 to 3.
+Tasks 8 and 9, both with a query written by the student. Documentation: PostgreSQL 17,
+9.22 Window Functions, Table 9.65 (page
+https://www.postgresql.org/docs/17/functions-window.html, excerpt only), and 7.5 Sorting
+Rows (ORDER BY) for `DESC`.
+
+**6.1 The three numbering functions side by side (task 8).** The definitions in the
+excerpt of Table 9.65: `row_number()` is the number of the current row within its
+partition, counting from 1; `rank()` is the rank of the current row with gaps, the
+`row_number` of the first row of its peer group; `dense_rank()` is the rank without gaps,
+it counts peer groups. All three depend on the `ORDER BY` of the window.
+
+Query written by the student (the third send; see the items):
+
+```sql
+SELECT di.id AS id,
+       di.site_id AS site_id,
+       d.delivery_date AS delivery_date,
+       row_number() OVER (PARTITION BY di.site_id ORDER BY d.delivery_date) AS rn,
+       rank() OVER (PARTITION BY di.site_id ORDER BY d.delivery_date) AS rk,
+       dense_rank() OVER (PARTITION BY di.site_id ORDER BY d.delivery_date) AS dr
+FROM delivery_items AS di
+INNER JOIN deliveries AS d ON d.id = di.delivery_id
+ORDER BY di.id;
+```
+
+Run on the live database (2026-12-08): 11 rows.
+
+| `delivery_items.id` | `site_id` | `delivery_date` | `rn` | `rk` | `dr` |
+|---|---|---|---|---|---|
+| 1 | 1 | 2025-03-18 | 1 | 1 | 1 |
+| 2 | 1 | 2025-03-18 | 2 | 1 | 1 |
+| 3 | 1 | 2025-04-02 | 3 | 3 | 2 |
+| 4 | 1 | 2025-04-05 | 4 | 4 | 3 |
+| 5 | 1 | 2025-04-05 | 5 | 4 | 3 |
+| 6 | 1 | 2025-05-12 | 6 | 6 | 4 |
+| 7 | 3 | 2025-05-12 | 1 | 1 | 1 |
+| 8 | 3 | 2026-01-20 | 2 | 2 | 2 |
+| 9 | 3 | 2026-02-11 | 3 | 3 | 3 |
+| 10 | 2 | 2024-10-03 | 2 | 2 | 2 |
+| 11 | 2 | 2024-09-20 | 1 | 1 | 1 |
+
+- Peers give one `rank` and one `dense_rank` (rows 1 and 2, rows 4 and 5) but two
+  different `row_number` values. Which of two peers gets the smaller number is not set
+  by the window `ORDER BY` (assessment; the run gave the smaller `delivery_items.id` the
+  smaller number).
+- `rank` jumps after a group of peers (1, 1, 3 and 4, 4, 6), `dense_rank` does not (1, 1,
+  2, 3, 3, 4). `rank` in a row is the number of rows before it plus one, `dense_rank` is
+  the number of different dates up to its own.
+- Without `PARTITION BY` the three functions number all 11 rows as one partition. The
+  window of the row `id` = 7 then holds every row with a date up to 2025-05-12, rows 1 to
+  7, 10 and 11 (nine rows, site_id 1, 2 and 3), not only the rows with the same date.
+
+Items:
+
+1. The query. The first send had no `PARTITION BY` (the three windows over all rows). A
+   narrowing question on the window of the row `id` = 7 gave: rows 6 and 7 (the peers
+   only, U3); then row 11 not in the window; after the question whether the date of
+   row 11 is earlier than that of row 7 (earlier) the answer became: yes, in. The rows
+   in the window were then given as a screenshot of rows 1 to 7, 10 and 11 (right). The
+   second send replaced the ordering with `ORDER BY di.site_id` and no `PARTITION BY`
+   (U4). A question to compare the `OVER (...)` with the student's own query of task
+   3 (and `site_total`) led to the right query, the third send.
+2. `rk` in the row `id` = 6: 6, right.
+3. `dr` in the row `id` = 6: 4, right.
+4. `rn` in rows 1 and 2 equal: no, right.
+
+A question of the student during the item: which function the question about the window
+meant (T5); all three had the same window.
+
+**6.2 Numbering in descending order (task 9).**
+
+```sql
+SELECT di.id AS id,
+       di.site_id AS site_id,
+       di.total AS total,
+       row_number() OVER (PARTITION BY di.site_id ORDER BY di.total DESC) AS rn
+FROM delivery_items AS di
+ORDER BY di.id;
+```
+
+Run on the live database (2026-12-12): 11 rows.
+
+| `delivery_items.id` | `site_id` | `total` | `rn` |
+|---|---|---|---|
+| 1 | 1 | 2584.00 | 2 |
+| 2 | 1 | 178.00 | 6 |
+| 3 | 1 | 6396.00 | 1 |
+| 4 | 1 | 2282.50 | 4 |
+| 5 | 1 | 384.00 | 5 |
+| 6 | 1 | 2580.00 | 3 |
+| 7 | 3 | 2840.00 | 1 |
+| 8 | 3 | 408.00 | 2 |
+| 9 | 3 | 256.00 | 3 |
+| 10 | 2 | 184.50 | 2 |
+| 11 | 2 | 297.00 | 1 |
+
+- `ORDER BY ... DESC` inside `OVER` numbers the largest value first, by the page 7.5
+  (descending order is determined with the operator `>`, by the excerpt). The values of
+  `delivery_items.total` are all different, so there are no peers and `rank` would equal
+  `row_number`.
+- The window `ORDER BY` and the output `ORDER BY di.id` are separate: the output is by
+  `id`, the numbers are by `total` inside each site.
+
+Items:
+
+1. The query. The first send was `row_number() OVER (ORDER BY di.site_id ASC)`: no
+   `PARTITION BY`, and the ordering column was the one that was meant for the partition
+   (U4). One question, which part of the `OVER` of his task 8 query is missing, gave the
+   right query.
+2. `rn` in the row `id` = 6: 3. The first answer was 4 (E5). Closed with one question:
+   how many rows of site 1 have a `delivery_items.total` above 2580.00 (2); then 3.
+
+---
+
+## 7. Practice
+
+- Nine tasks and three repetition tasks, 27 items, steps 1 to 4.
 - The student wrote the query in tasks 3 and 4 and in R2, right on the first send each
-  time.
+  time. In tasks 8 and 9 the first sends were wrong (the window without `PARTITION BY`,
+  or `ORDER BY di.site_id` in its place) and the right query came after narrowing
+  questions (4 and 1).
 - The student asked for the rule to be explained after two wrong answers in task 5
   (the default frame with peers), and then set the order of work (section 8).
 - Questions of the student in this topic: the purpose of window functions, examples of
@@ -378,12 +507,13 @@ on the first send. Run on the live database.
   section 5; the folder layout of the repository was not seen), how many tasks were
   done, and one repetition task for each item already covered. Answered in the chat
   (tutor's own suggestions, not from the documentation).
-- Tasks 1 to 7 and R1 to R3 were checked by the tutor on the live database.
+- Tasks 1 to 9 and R1 to R3 were checked by the tutor on the live database (task 8
+  after a connection timeout, 1.5).
 - PGExercises: no change since topic 6 (`context_07.md`, 7.4).
 
 ---
 
-## 7. Open questions
+## 8. Open questions
 
 1. **No migration history in the remote project** (1.4). Carried from topic 5.
 2. **Which revision is in force.** Item 8 of this topic adds a third query
@@ -400,15 +530,18 @@ on the first send. Run on the live database.
 8. **`schema-design.md`, doubled marker** in the "Deferred to Block 2" list
    (`- - **Estimate versioning, remainder**`), and the indented paragraph below it.
    Not corrected; the student decides.
-9. **Section numbers of topic 7.** 3.5, 4.2.8, 9.22 and 7.5 are confirmed against
-   search excerpts of the version 17 pages (2026-11-15). 7.2.5 is unchecked, the pages
+9. **Section numbers of topic 7.** 3.5, 4.2.8, 9.22 (Table 9.65) and 7.5 are confirmed
+   against search excerpts of the version 17 pages (2026-11-15, 2026-12-08). 7.2.5 is unchecked, the pages
    were not read to the end, anchors are not confirmed.
 10. **PGExercises** Aggregates 11 to 22: those with window functions (15 to 20 and part
     of 22) are for after this topic. The decision is the student's.
 
+11. **Connection timeouts to the live database** (1.5): three in a row on 2026-12-08,
+    cause unknown, not repeated on 2026-12-12.
+
 ---
 
-## 8. How the tutoring should run
+## 9. How the tutoring should run
 
 Carried from topic 4:
 
@@ -509,6 +642,11 @@ Added in this topic:
   for the answer). The tutor's `instructions.md` was corrected to the same order.
 - Review tasks, one for each item already covered, on request of the student, on other
   data than the tasks of the item.
+- When a call to the live database fails, the task says so and the values come from the
+  earlier check and `seed.sql`; they are compared with the database when the connection
+  returns.
+- A question about a window names the function or says that all functions in the query
+  share one window.
 
 Superseded: the line of `notes_06.md` that tutor errors are not written in the
 repository files. Following `context_07.md`, section 5, the log in `mistakes_07.md`
