@@ -8,11 +8,11 @@ Kept in three parts, because the three move independently:
 - **T - tutor.** Errors of the tutor: wording, data, sources, pointers.
 
 Records were kept during the session and written at the end of each major step.
-This file covers steps 1 to 7: fifteen tasks and three repetition tasks (46 items).
+This file covers steps 1 to 8: seventeen tasks and three repetition tasks (48 items).
 
 ---
 
-## E - execution (8)
+## E - execution (11)
 
 | # | What happened | Note |
 |---|---|---|
@@ -24,10 +24,13 @@ This file covers steps 1 to 7: fifteen tasks and three repetition tasks (46 item
 | E6 | Task 10, item 2 - `lag` in the row `delivery_items.id` = 10 - answered NULL; the row was taken as the first of its partition without looking at the dates (row 11 has the earlier date) | Closed with one question: which of rows 10 and 11 is earlier by `deliveries.delivery_date` (11). The student: he had not noticed. Then 297. A check of the data skipped, mechanism known |
 | E7 | Task 12, item 3 and task 13, item 3 - the values typed as 2584 followed by two brackets, and as 184,50 with a comma | Typing slips, both accepted as 2584 and 184.50. Both values were right |
 | E8 | Task 15, item 3 - the value of `frame_sum` in the row `delivery_items.id` = 4 asked; answered 3, the number of rows in the frame | Closed with one question: the sum of `delivery_items.total` over those rows. Then 6396+2282.5+384. The frame was right; a count given instead of the sum, as E4 (a different thing than asked) |
+| E9 | Task 16, outer `SELECT` - the column of the subquery named `ss.site_id`; inside the subquery it is `di.site_id AS site` | Closed with one question: how the column is named inside the brackets (`site`). Then `ss.site`. The student knew the aliases of the subquery; the name was taken from the table |
+| E10 | Task 16 - `WHERE pos < 2` for the two largest rows of each site; the query returned 3 rows, one per site | Closed with one question on his own rows: the values of `pos` for rows 3 and 1 and which of them the condition lets through. The next send had `pos < 3`. The mechanism (a filter on the window result in an outer query) was right |
+| E11 | Task 16 - no `ORDER BY` in the query, though the task fixed the order of rows | Closed by saying the order is not set without `ORDER BY`; the next send had it |
 
 ---
 
-## U - understanding (4)
+## U - understanding (6)
 
 | # | What was wrong | How it was closed |
 |---|---|---|
@@ -35,6 +38,8 @@ This file covers steps 1 to 7: fifteen tasks and three repetition tasks (46 item
 | U2 | Task 5, item 1: the default frame of a row with `ORDER BY` - the value of `run_total` for the row `id` = 1 given as 2584 (the frame ends at the current row; the peer row 2 left out); then the frame of row 1 named as rows 2 to 6 (the rows after the current row) | A narrowing question did not close it, and the tutor showed the rule of the documentation (the rule of `context_07.md`). The student said he could not follow how the rule works and asked for another narrowing question (T4). The frame was then explained on his data: the dates of site 1 as four steps (rows 1 and 2; row 3; rows 4 and 5; row 6), the frame runs from the start through the whole step of the current row. After that rows 1 to 5 for row 4, equal `run_total` for peers, and 2584 with `ORDER BY di.id` were answered right |
 | U3 | Task 8, item 1, the window of the row `id` = 7 in a query with `ORDER BY d.delivery_date` and no `PARTITION BY` - the rows of the window named as rows 6 and 7 only (the peers); then row 11 (`site_id` 2, an earlier date) answered as not in the window | Closed with two questions: the date of row 11 against row 7 (earlier), then whether row 11 is in the window (yes). Then the window was given as rows 1 to 7, 10 and 11 by a screenshot. Same family as U2: the default frame starts at the start of the partition and the peers are only its end |
 | U4 | Task 8, item 1 (second send) and task 9, item 1 (first send): the column of the partition put after `ORDER BY` (`ORDER BY di.site_id`) with no `PARTITION BY`, in a query that should number rows separately for each site | Closed with one question each time: the word in `OVER` of his own query of task 3 that divided the rows by `site_id` (task 8), the part of `OVER` of his task 8 query that was missing (task 9). Both times the next send was right. The gap is `PARTITION BY` (which rows form the window) against `ORDER BY` (in which order they go) |
+| U5 | Task 16, the plan of the query: to filter the frames by the sum and then output `first_value` and `last_value` - the frame and the first and last values were taken as a way to select rows, and a filter on a window result was not seen as a second query | Closed with two questions on his rows: which two rows of site 1 must stay (rows 1 and 3, answered right), then the inner query with the position column (right on the first send). The need for a subquery was reached through the error of the outer query |
+| U6 | Task 16, the error 42P01 of the outer query: asked what the name `ss` stands for, the student answered the table `delivery_items` (the name of the source of the inner query) | Closed with one question: what follows the closing bracket of the FROM clause (`AS ss`). Answered the subquery. The outer query reads only the columns that the subquery outputs, under the names given by `AS` |
 
 **Pattern.** U1 is the gap of topic 5 (the group formed without `GROUP BY`, rules_05
 2.1) in a new place: the same `sum`, with and without `OVER`. Tasks 2, 3 and 4 had no
@@ -50,7 +55,7 @@ of `DESC` (task 9) were right on the first send.
 
 ---
 
-## T - tutor (6)
+## T - tutor (7)
 
 | # | What was wrong |
 |---|---|
@@ -60,6 +65,7 @@ of `DESC` (task 9) were right on the first send.
 | T4 | Task 5: after two wrong answers the tutor showed the rule of the documentation instead of a third narrowing question, as `context_07.md` required. The student said he could not follow how the rule works and wanted another narrowing question; the tutor then explained the frame itself, and in the next message said the explanation comes after a first wrong answer. The student set the order: narrowing questions until he answers right or asks for an explanation. The rules of `context_07.md` and of the project instructions had disagreed with his wish (a rule applied without asking how he wanted it); `instructions.md` was corrected afterwards |
 | T5 | Task 8, item 1, narrowing question: which rows fall into the window of the row `id` = 7 in the student's query - the query had three window functions, and the question did not say which. The student: for which function? All three had the same window, but he could not know it. The question was repeated with that said |
 | T6 | The message that opened item 5 of the plan named it with a typo, `lag` twice (`lag` and `lag`, `lead`). Noticed by the tutor and corrected in the next message |
+| T7 | Task 16, where to read: the task pointed to the last paragraph before the example on the page 3.5, while the page has one more paragraph that matters for the task (window functions are not allowed in `WHERE`). The student sent a screenshot of the page with both paragraphs and asked whether that is what to read. Answered yes, with what each paragraph says. The pointer was too narrow, as T15 of topic 6 |
 
 **Pattern.** T1 and T2 repeat the failures of topic 6: a source named with more
 certainty than was checked (T2), a pointer that did not cover the case (T1). T3 is a
@@ -74,6 +80,11 @@ and 13) had no wrong answer; the trap of the default frame (`last_value` returni
 current row's own value) held on the first send, as the frame of task 5 (U2) had been
 explained earlier. Step 7 (explicit `ROWS BETWEEN`, tasks 14 and 15) had one wrong answer (E8, a count for a
 sum); the frames, the partition edges and the order by date in site 2 were right on the first send.
+Step 8 (a window function in a subquery, tasks 16 and 17): the student wrote the queries. Task 17 was
+right on the first send. Task 16 took four sends: a plan that mixed up the frame and the filter (U5),
+the names of the outer query (U6, E9), the boundary of `pos` (E10) and the missing `ORDER BY` (E11).
+The inner query with `PARTITION BY` and `ORDER BY ... DESC` was right on the first send. T7 is a pointer to the
+documentation that was too narrow.
 
 ---
 
