@@ -90,4 +90,18 @@ documentation that was too narrow.
 
 ## Metric
 
-To be written at the end of the topic.
+Scores out of 10, the tutor's assessment from the log above, not a measurement.
+Topic 7, seventeen tasks and three repetition tasks, 48 items. E 11, U 6, T 7.
+
+| Metric | Score | Why |
+|---|---|---|
+| Execution discipline | 8 | All eight items of the plan were done. The queries written by the student were right on the first send in tasks 3, 4, 17 and R2; tasks 8, 9 and 16 needed several sends (a column of the partition put in `ORDER BY`, U4; the names and the boundary of `pos`, E9, E10; the missing `ORDER BY`, E11). Steps 5, 6 and 7 had one small slip each (E6, E7, E8). |
+| Complete answers | 7 | A row left out of a list (E2), one column of two (E1), a count or a reason instead of the value asked (E4, E8). Nine substantive items of E in 48 items, a higher share than in topic 6 (12 in 90); two more are typing slips (E3, E7). |
+| Understanding | 7 | The gaps are the frame and the peers (U2, U3), the partition against the order (U4), and, in step 8, the filter on a window result and the names outside a subquery (U5, U6). Each was closed by narrowing questions and held later: the default frame in tasks 6, 7, 12 and 13, `PARTITION BY` in tasks 9 to 13, the subquery in task 17 (first send). |
+| Recording discipline | 9 | The student asked for the record after each step, caught a rule conflict between `context_07.md` and the instructions (T4), asked for a path of the files in the repository, and set the order of narrowing questions that went into `instructions.md`. The topic had a pause of weeks (between 2026-11-15 and 2026-12-08); the records were intact when it resumed. |
+
+Tutor side: seven errors against eighteen in topic 6. T1, T2 and T7 are a pointer or
+a source that did not cover the case (the same kind as T1, T11 and T15 of topic 6),
+T3 and T5 are questions with two readings or two parts (as T13 and T14), T4 is a rule
+carried from a file and applied against the student's wish, T6 is a typing slip in a
+message. No tutor error was found in steps 6 and 7.
