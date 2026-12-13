@@ -107,7 +107,9 @@ descriptions of `row_number`, `rank` and `dense_rank` used in step 4, and on 202
 the descriptions of `lag` and `lead` used in step 5 and the text about `first_value`,
 `last_value` and the window frame used in step 6. On 2026-12-12 an excerpt of the version 17
 page `sql-expressions.html` (4.2.8) gave the frame forms `ROWS BETWEEN frame_start AND
-frame_end` and the meaning of the offset in `ROWS` mode used in step 7. 7.2.5 is still
+frame_end` and the meaning of the offset in `ROWS` mode used in step 7. The excerpt of the version 17 page
+`tutorial-window.html` (3.5) gave the sentence about filtering after the window calculations with a sub-select
+used in step 8. 7.2.5 is still
 unchecked. Anchors inside the pages are not given. The summaries of tasks 1 to 4 were
 written from memory and agree with the excerpts seen later (3.5: the rows a window
 sees, `PARTITION BY`, the default frame).
@@ -798,35 +800,129 @@ Items:
 
 ---
 
-## 10. Practice
+## 10. Step 8: a window function in a subquery
 
-- Fifteen tasks and three repetition tasks, 46 items, steps 1 to 7.
+Tasks 16 and 17: the student writes the query. Documentation: PostgreSQL 17, 3.5 Window
+Functions (page https://www.postgresql.org/docs/17/tutorial-window.html, excerpt only). By the
+excerpt: a window function works on the rows left after FROM, WHERE, GROUP BY and
+HAVING; to filter or group rows after the window calculations, use a sub-select. The
+student also found on the page the paragraph that window functions are allowed only in
+the SELECT list and ORDER BY and are forbidden in WHERE, GROUP BY and HAVING (a screenshot
+of the page, version not visible; that paragraph was not read in the version 17 excerpt).
+
+**10.1 The two rows with the largest total in each site (task 16).** Table:
+`delivery_items` (the 11 rows of section 1.3).
+
+The student first described a plan that did not fit the task: filter the frames by the
+sum, then output `first_value` and `last_value` (U5). After the tutor said the task needs
+the rows themselves and asked for the order of the six rows of site 1, he answered the rows
+1 and 3 (right), and that the query must not name rows (a question of his, answered).
+Then the inner query was written (right, with `rank()`), and the whole query after four
+sends:
+
+```sql
+SELECT ss.id AS id, ss.site AS site, ss.total AS total
+FROM (SELECT di.id AS id,
+             di.site_id AS site,
+             di.total AS total,
+             rank() OVER (PARTITION BY di.site_id ORDER BY di.total DESC) AS pos
+      FROM delivery_items AS di) AS ss
+WHERE pos < 3
+ORDER BY ss.site, ss.total DESC;
+```
+
+Run on the live database (2026-12-13): 6 rows.
+
+| `id` | `site` | `total` |
+|---|---|---|
+| 3 | 1 | 6396.00 |
+| 1 | 1 | 2584.00 |
+| 11 | 2 | 297.00 |
+| 10 | 2 | 184.50 |
+| 7 | 3 | 2840.00 |
+| 8 | 3 | 408.00 |
+
+The sends before it:
+
+- Send 1: the outer `SELECT` used `di.id`, `di.site_id`, `di.total`, but the alias `di` exists only inside the
+  subquery; the database answered error 42P01, missing FROM-clause entry for table di. Answered
+  delivery_items to the question what the name `ss` stands for (U6), then right: the subquery. The columns of the
+  subquery were named `ss.site_id` (E9), then `ss.site` (right).
+- Send 2: `WHERE pos < 2` kept one row per site, 3 rows (E10). The next send used `pos < 3`.
+- Send 3: no `ORDER BY` (E11); the task fixed the order. The next send had it.
+- `rank()` was used where `row_number()` would do. Here no two rows of one site have equal
+  `delivery_items.total`, so both give the same result (the data, not the function). With equal
+  totals `rank()` would keep more than two rows per site; this was not tested (open question 12).
+
+**10.2 The latest revision of each estimate number (task 17).** Table: `estimates` (8 rows;
+`UNIQUE (number, revision)`, `CHECK (revision > 0)`).
+
+```sql
+SELECT ss.id, ss.site, ss.number, ss.revision, ss.status
+FROM (SELECT e.id AS id,
+             e.site_id AS site,
+             e.number AS number,
+             e.revision AS revision,
+             e.status AS status,
+             rank() OVER (PARTITION BY e.number ORDER BY e.revision DESC) AS pos
+      FROM estimates AS e) AS ss
+WHERE pos < 2
+ORDER BY ss.number ASC;
+```
+
+Run on the live database (2026-12-13): 6 rows, right on the first send.
+
+| `id` | `site` | `number` | `revision` | `status` |
+|---|---|---|---|---|
+| 6 | 2 | EST-2024-007 | 1 | approved |
+| 1 | 1 | EST-2025-001 | 1 | approved |
+| 8 | 1 | EST-2025-014 | 3 | draft |
+| 4 | 4 | EST-2025-019 | 1 | rejected |
+| 3 | 3 | EST-2025-022 | 1 | approved |
+| 5 | 3 | EST-2026-003 | 1 | draft |
+
+- `UNIQUE (number, revision)` means no ties inside a partition, so `rank()` equals
+  `row_number()` here.
+- Estimate EST-2025-014 has three revisions: 1 (sent), 2 (approved) and 3 (draft). The
+  latest revision is a draft. Which revision counts as in force is the student's decision
+  (open question 2).
+- The output column is named `site` (the alias of the subquery); the task asked for
+  `estimates.site_id`; accepted, the values are the same.
+
+---
+
+## 11. Practice
+
+- Seventeen tasks and three repetition tasks, 48 items, steps 1 to 8 (all items of the plan).
 - The student wrote the query in tasks 3 and 4 and in R2, right on the first send each
   time. In tasks 8 and 9 the first sends were wrong (the window without `PARTITION BY`,
   or `ORDER BY di.site_id` in its place) and the right query came after narrowing
   questions (4 and 1).
 - The student asked for the rule to be explained after two wrong answers in task 5
-  (the default frame with peers), and then set the order of work (section 12).
+  (the default frame with peers), and then set the order of work (section 13).
 - Questions of the student in this topic: the purpose of window functions, examples of
   where they are used without code, the full path of the topic files in the
   repository (`07-window-functions/notes_07.md` and so on, from `context_07.md`
   section 5; the folder layout of the repository was not seen), how many tasks were
   done, one repetition task for each item already covered, a Russian translation of the
   definition of `lag` from the page (given in the chat as a plain translation), and
-  whether `first_value` is the first row of each frame (step 6). Answered in the chat
+  whether `first_value` is the first row of each frame (step 6), whether the filter on the
+  window result must work on another table without naming rows (step 8; yes), and whether a
+  screenshot of the page is the text to read (step 8; yes). Answered in the chat
   (tutor's own suggestions, not from the documentation).
-- Tasks 1 to 15 and R1 to R3 were checked by the tutor on the live database (task 8
+- Tasks 1 to 17 and R1 to R3 were checked by the tutor on the live database (task 8
   after a connection timeout, 1.5).
 - PGExercises: no change since topic 6 (`context_07.md`, 7.4).
 
 ---
 
-## 11. Open questions
+## 12. Open questions
 
 1. **No migration history in the remote project** (1.4). Carried from topic 5.
-2. **Which revision is in force.** Item 8 of this topic adds a third query
-   (`row_number() OVER (PARTITION BY number ORDER BY revision DESC)`). The choice is
-   the student's. Carried.
+2. **Which revision is in force.** Task 17 (step 8) returns the latest revision of each
+   estimate number by `rank() OVER (PARTITION BY number ORDER BY revision DESC)`. For EST-2025-014
+   it is revision 3, a draft, while revision 2 is approved. Whether in force means the latest
+   revision or the latest approved one is the student's decision. Carried.
 3. **Plan against catalogue price** needs the unit conversion tables. Carried.
 4. **`INSERT ... SELECT` with a NULL natural key in the source** is not tested.
    Carried.
@@ -845,11 +941,15 @@ Items:
     of 22) are for after this topic. The decision is the student's.
 
 11. **Connection timeouts to the live database** (1.5): three in a row on 2026-12-08,
-    cause unknown, not repeated on 2026-12-12.
+    cause unknown, not repeated on 2026-12-12 and 2026-12-13.
+
+12. **`rank()` against `row_number()` for the first N rows with equal values** is not tested on
+    the live database: the two queries of step 8 had no equal values inside a partition. To be
+    checked for `rules_07.md` on a copy of the data (a VALUES list).
 
 ---
 
-## 12. How the tutoring should run
+## 13. How the tutoring should run
 
 Carried from topic 4:
 
