@@ -922,7 +922,7 @@ Run on the live database (2026-12-13): 6 rows, right on the first send.
 2. **Which revision is in force.** Task 17 (step 8) returns the latest revision of each
    estimate number by `rank() OVER (PARTITION BY number ORDER BY revision DESC)`. For EST-2025-014
    it is revision 3, a draft, while revision 2 is approved. Whether in force means the latest
-   revision or the latest approved one is the student's decision. Carried.
+   revision or the latest approved one is the student's decision. **Closed 2026-12-13: the revision in force is the latest approved one** (for EST-2025-014 that is revision 2, `estimates.id` 7). The query of task 17 returns the latest revision, not the latest approved one; a query for the approved revision needs `WHERE e.status = 'approved'` inside the subquery (assessment, not run).
 3. **Plan against catalogue price** needs the unit conversion tables. Carried.
 4. **`INSERT ... SELECT` with a NULL natural key in the source** is not tested.
    Carried.
@@ -938,14 +938,12 @@ Run on the live database (2026-12-13): 6 rows, right on the first send.
    against search excerpts of the version 17 pages (2026-11-15, 2026-12-08). 7.2.5 is unchecked, the pages
    were not read to the end, anchors are not confirmed.
 10. **PGExercises** Aggregates 11 to 22: those with window functions (15 to 20 and part
-    of 22) are for after this topic. The decision is the student's.
+    of 22) are for after this topic. **Postponed by the student, 2026-12-13.** The debt is carried to `context_08.md`.
 
 11. **Connection timeouts to the live database** (1.5): three in a row on 2026-12-08,
     cause unknown, not repeated on 2026-12-12 and 2026-12-13.
 
-12. **`rank()` against `row_number()` for the first N rows with equal values** is not tested on
-    the live database: the two queries of step 8 had no equal values inside a partition. To be
-    checked for `rules_07.md` on a copy of the data (a VALUES list).
+12. **`rank()` against `row_number()` for the first N rows with equal values.** The two queries of step 8 had no equal values inside a partition. Closed 2026-12-13 on a test list (a VALUES list, not on the tables): `rank() <= 1` kept 3 rows, `row_number() <= 1` kept 2 (`rules_07.md`, 8.5).
 
 ---
 
