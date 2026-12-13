@@ -105,7 +105,9 @@ excerpts of the version 17 pages; the pages were not read to the end. On 2026-12
 the excerpt of the version 17 page `functions-window.html` (9.22, Table 9.65) gave the
 descriptions of `row_number`, `rank` and `dense_rank` used in step 4, and on 2026-12-12
 the descriptions of `lag` and `lead` used in step 5 and the text about `first_value`,
-`last_value` and the window frame used in step 6. 7.2.5 is still
+`last_value` and the window frame used in step 6. On 2026-12-12 an excerpt of the version 17
+page `sql-expressions.html` (4.2.8) gave the frame forms `ROWS BETWEEN frame_start AND
+frame_end` and the meaning of the offset in `ROWS` mode used in step 7. 7.2.5 is still
 unchecked. Anchors inside the pages are not given. The summaries of tasks 1 to 4 were
 written from memory and agree with the excerpts seen later (3.5: the rows a window
 sees, `PARTITION BY`, the default frame).
@@ -696,19 +698,115 @@ Items, all three right on the first send:
 
 1. `last_total` in the row `id` = 1: 2580.
 2. `last_total` in the row `id` = 8: 256.
-3. `last_total` in the row `id` = 11: 184,50 (a decimal comma, accepted as 184.50, E8).
+3. `last_total` in the row `id` = 11: 184,50 (a decimal comma, accepted as 184.50, E7).
 
 ---
 
-## 9. Practice
+## 9. Step 7: explicit frame ROWS BETWEEN ... AND ...
 
-- Thirteen tasks and three repetition tasks, 40 items, steps 1 to 6.
+Tasks 14 and 15, both a prediction of a given query on the data table of section 1.3.
+Documentation: PostgreSQL 17, 4.2.8 Window Function Calls (page
+https://www.postgresql.org/docs/17/sql-expressions.html, excerpt only). By the excerpt:
+`ROWS BETWEEN frame_start AND frame_end`, where each bound is one of `UNBOUNDED
+PRECEDING`, `offset PRECEDING`, `CURRENT ROW`, `offset FOLLOWING`, `UNBOUNDED
+FOLLOWING`; in `ROWS` mode the offset is a non-null, non-negative integer and the bound
+lies that many rows before or after the current row. The frame is a part of the
+partition (3.5). What happens when `frame_end` is omitted was not read from the version
+17 page (not used in the tasks).
+
+Both queries: `sum(di.total)` as `frame_sum` and `count(*)` as `frame_cnt` over the
+named window `w` (`PARTITION BY di.site_id ORDER BY d.delivery_date, di.id`), joined to
+`deliveries`; only the frame differs.
+
+**9.1 Frame of the previous row and the current row (task 14).**
+
+```sql
+SELECT di.id AS id,
+       di.site_id AS site_id,
+       di.total AS total,
+       sum(di.total) OVER w AS frame_sum,
+       count(*) OVER w AS frame_cnt
+FROM delivery_items AS di
+INNER JOIN deliveries AS d ON d.id = di.delivery_id
+WINDOW w AS (PARTITION BY di.site_id
+             ORDER BY d.delivery_date, di.id
+             ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)
+ORDER BY di.id;
+```
+
+Run on the live database (2026-12-12): 11 rows.
+
+| `delivery_items.id` | `site_id` | `total` | `frame_sum` | `frame_cnt` |
+|---|---|---|---|---|
+| 1 | 1 | 2584.00 | 2584.00 | 1 |
+| 2 | 1 | 178.00 | 2762.00 | 2 |
+| 3 | 1 | 6396.00 | 6574.00 | 2 |
+| 4 | 1 | 2282.50 | 8678.50 | 2 |
+| 5 | 1 | 384.00 | 2666.50 | 2 |
+| 6 | 1 | 2580.00 | 2964.00 | 2 |
+| 7 | 3 | 2840.00 | 2840.00 | 1 |
+| 8 | 3 | 408.00 | 3248.00 | 2 |
+| 9 | 3 | 256.00 | 664.00 | 2 |
+| 10 | 2 | 184.50 | 481.50 | 2 |
+| 11 | 2 | 297.00 | 297.00 | 1 |
+
+- The first row of every partition has no row before it, so its frame is the row itself
+  (`frame_cnt` 1). Seen in the data; the page excerpt does not say it in words.
+- `ROWS` counts rows, not peers. Rows 4 and 5 have the same date, and each still sees
+  exactly one row before it.
+- Site 2 is ordered by date, not by `id`: row 11 (2024-09-20) comes before row 10
+  (2024-10-03), so the frame of row 10 is rows 11 and 10.
+
+Items, all three right on the first send:
+
+1. `frame_sum` in the row `id` = 3: 178+6396 (the sum 6574.00 was given by the tutor).
+2. `frame_sum` in the row `id` = 10: 184.5+297 (the sum 481.50 was given by the tutor).
+3. `frame_cnt` in the row `id` = 5: 2.
+
+**9.2 Frame of one row before and one row after (task 15).**
+
+The same query as 9.1 with `ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING` in the window `w`.
+
+Run on the live database (2026-12-12): 11 rows.
+
+| `delivery_items.id` | `site_id` | `total` | `frame_sum` | `frame_cnt` |
+|---|---|---|---|---|
+| 1 | 1 | 2584.00 | 2762.00 | 2 |
+| 2 | 1 | 178.00 | 9158.00 | 3 |
+| 3 | 1 | 6396.00 | 8856.50 | 3 |
+| 4 | 1 | 2282.50 | 9062.50 | 3 |
+| 5 | 1 | 384.00 | 5246.50 | 3 |
+| 6 | 1 | 2580.00 | 2964.00 | 2 |
+| 7 | 3 | 2840.00 | 3248.00 | 2 |
+| 8 | 3 | 408.00 | 3504.00 | 3 |
+| 9 | 3 | 256.00 | 664.00 | 2 |
+| 10 | 2 | 184.50 | 481.50 | 2 |
+| 11 | 2 | 297.00 | 481.50 | 2 |
+
+- Inside a partition the frame has three rows (one before, the row, one after); at the
+  first and the last row of a partition it has two, because the frame stays inside the
+  partition.
+- Site 2 has two rows, so both frames hold both rows and `frame_sum` is 481.50 in both.
+
+Items:
+
+1. `frame_cnt` in the row `id` = 6: 2 (right on the first send).
+2. `frame_cnt` in the row `id` = 9: 2 (right on the first send).
+3. `frame_sum` in the row `id` = 4: first answer 3 (the number of rows in the frame, not
+   the sum asked, E8); after one question (the sum of `delivery_items.total` over those
+   rows) 6396+2282.5+384, right. The sum 9062.50 was given by the tutor.
+
+---
+
+## 10. Practice
+
+- Fifteen tasks and three repetition tasks, 46 items, steps 1 to 7.
 - The student wrote the query in tasks 3 and 4 and in R2, right on the first send each
   time. In tasks 8 and 9 the first sends were wrong (the window without `PARTITION BY`,
   or `ORDER BY di.site_id` in its place) and the right query came after narrowing
   questions (4 and 1).
 - The student asked for the rule to be explained after two wrong answers in task 5
-  (the default frame with peers), and then set the order of work (section 11).
+  (the default frame with peers), and then set the order of work (section 12).
 - Questions of the student in this topic: the purpose of window functions, examples of
   where they are used without code, the full path of the topic files in the
   repository (`07-window-functions/notes_07.md` and so on, from `context_07.md`
@@ -717,13 +815,13 @@ Items, all three right on the first send:
   definition of `lag` from the page (given in the chat as a plain translation), and
   whether `first_value` is the first row of each frame (step 6). Answered in the chat
   (tutor's own suggestions, not from the documentation).
-- Tasks 1 to 13 and R1 to R3 were checked by the tutor on the live database (task 8
+- Tasks 1 to 15 and R1 to R3 were checked by the tutor on the live database (task 8
   after a connection timeout, 1.5).
 - PGExercises: no change since topic 6 (`context_07.md`, 7.4).
 
 ---
 
-## 10. Open questions
+## 11. Open questions
 
 1. **No migration history in the remote project** (1.4). Carried from topic 5.
 2. **Which revision is in force.** Item 8 of this topic adds a third query
@@ -751,7 +849,7 @@ Items, all three right on the first send:
 
 ---
 
-## 11. How the tutoring should run
+## 12. How the tutoring should run
 
 Carried from topic 4:
 
