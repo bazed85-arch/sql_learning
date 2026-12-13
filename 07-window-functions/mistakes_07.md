@@ -8,11 +8,11 @@ Kept in three parts, because the three move independently:
 - **T - tutor.** Errors of the tutor: wording, data, sources, pointers.
 
 Records were kept during the session and written at the end of each major step.
-This file covers steps 1 to 6: thirteen tasks and three repetition tasks (40 items).
+This file covers steps 1 to 7: fifteen tasks and three repetition tasks (46 items).
 
 ---
 
-## E - execution (7)
+## E - execution (8)
 
 | # | What happened | Note |
 |---|---|---|
@@ -23,6 +23,7 @@ This file covers steps 1 to 6: thirteen tasks and three repetition tasks (40 ite
 | E5 | Task 9, item 2 - `row_number` in the row `delivery_items.id` = 6, whose `total` is 2580.00 and which has two larger values in site 1 - answered 4 | Closed with one question: how many rows of site 1 have a larger `delivery_items.total` (2). Then 3 |
 | E6 | Task 10, item 2 - `lag` in the row `delivery_items.id` = 10 - answered NULL; the row was taken as the first of its partition without looking at the dates (row 11 has the earlier date) | Closed with one question: which of rows 10 and 11 is earlier by `deliveries.delivery_date` (11). The student: he had not noticed. Then 297. A check of the data skipped, mechanism known |
 | E7 | Task 12, item 3 and task 13, item 3 - the values typed as 2584 followed by two brackets, and as 184,50 with a comma | Typing slips, both accepted as 2584 and 184.50. Both values were right |
+| E8 | Task 15, item 3 - the value of `frame_sum` in the row `delivery_items.id` = 4 asked; answered 3, the number of rows in the frame | Closed with one question: the sum of `delivery_items.total` over those rows. Then 6396+2282.5+384. The frame was right; a count given instead of the sum, as E4 (a different thing than asked) |
 
 ---
 
@@ -71,7 +72,8 @@ tie-break `di.id` in the window `ORDER BY` kept the order of two peers fixed, an
 answers for rows 2 and 3 were right. Step 6 (`first_value` and `last_value`, tasks 12
 and 13) had no wrong answer; the trap of the default frame (`last_value` returning the
 current row's own value) held on the first send, as the frame of task 5 (U2) had been
-explained earlier.
+explained earlier. Step 7 (explicit `ROWS BETWEEN`, tasks 14 and 15) had one wrong answer (E8, a count for a
+sum); the frames, the partition edges and the order by date in site 2 were right on the first send.
 
 ---
 
