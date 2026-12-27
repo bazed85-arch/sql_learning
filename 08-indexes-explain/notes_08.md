@@ -61,11 +61,20 @@ student in the SQL Editor on 2026-12-27).**
 - `CREATE INDEX training_orders_customer_idx ON training_orders (customer_id)` (task 8).
 - `CREATE INDEX training_orders_status_idx ON training_orders (status)` and
   `ANALYZE training_orders` (task 9).
-- Earlier results that changed: the query of task 6 now returns 12 rows and 22 indexes in
-  total (the 19 of the project and 3 of `training_orders`). The tables of the project are
-  untouched.
-- The table is for this topic only and is dropped after it; the drop is announced
-  separately. Not yet dropped.
+- `CREATE TABLE training_pairs (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, a
+  integer NOT NULL, b integer NOT NULL)`, then 100000 rows (`a` = `g % 100`, `b` =
+  `g % 1000` for `g` from 1 to 100000), `CREATE INDEX training_pairs_a_b_idx ON
+  training_pairs (a, b)` and `ANALYZE training_pairs` (task 11).
+- `CREATE INDEX training_pairs_b_a_idx ON training_pairs (b, a)` and `ANALYZE
+  training_pairs` (task 12).
+- Before announcing the table of task 11 the tutor ran its creation, the load and the
+  index on a TEMP table inside a transaction that was rolled back, to see the plans; the
+  rows of the transaction were not kept.
+- Earlier results that changed: the query of task 6 now returns 13 rows and 25 indexes in
+  total (the 19 of the project, 3 of `training_orders`, 3 of `training_pairs`). The tables
+  of the project are untouched.
+- The two training tables are for this topic only and are dropped after it; the drop is
+  announced separately. Not yet dropped.
 
 ---
 
@@ -431,10 +440,75 @@ plans and the check above.
 
 ---
 
-## 7. Practice
+## 7. Step 5: multicolumn indexes
 
-- Ten tasks, twenty-three items, steps 1 to 4 (task 1: 2 items, task 2: 3, task 3: 2, task
-  4: 3, task 5: 3, task 6: 2, task 7: 2, task 8: 2, task 9: 3, task 10: 1).
+Tasks 11 and 12. Documentation: PostgreSQL 17, 11.3 Multicolumn Indexes,
+https://www.postgresql.org/docs/17/indexes-multicolumn.html (excerpt only). By the excerpt:
+a multicolumn B-tree index can be used with query conditions on any subset of its columns,
+but it is most efficient when there are conditions on the leading (leftmost) columns;
+equality conditions on the leading columns, plus any inequality condition on the first
+column without an equality condition, limit the part of the index that is scanned;
+conditions on columns to the right are checked in the index, so they save visits to the
+table, but they do not reduce the part of the index that has to be scanned.
+
+**7.1 Leading column (task 11).** Table `training_pairs` (1.7): 100000 rows, `a` from 0 to
+99 (1000 rows for each value), `b` from 0 to 999 (100 rows for each value), indexes
+`training_pairs_pkey (id)` and `training_pairs_a_b_idx (a, b)`. Plans from the live
+database (2026-12-27):
+
+```
+EXPLAIN SELECT p.id AS id FROM training_pairs AS p WHERE p.a = 5;
+Bitmap Heap Scan on training_pairs p  (cost=8.83..531.36 rows=960 width=4)
+  Recheck Cond: (a = 5)
+  ->  Bitmap Index Scan on training_pairs_a_b_idx  (cost=0.00..8.59 rows=960 width=0)
+        Index Cond: (a = 5)
+
+EXPLAIN SELECT p.id AS id FROM training_pairs AS p WHERE p.b = 5;
+Index Scan using training_pairs_a_b_idx on training_pairs p  (cost=0.29..947.09 rows=100 width=4)
+  Index Cond: (b = 5)
+```
+
+Items, all three right on the first send:
+
+1. The query whose condition is on the leading column of `training_pairs_a_b_idx`: E
+   (`a = 5`).
+2. The plan with the larger total cost: F (947.09 against 531.36), though F returns fewer
+   rows (estimate 100 against 960).
+3. Does `b = 5` reduce the part of the index `(a, b)` that has to be scanned: no.
+
+- The index `(a, b)` is used for `b = 5` (it can be used with any subset of the columns),
+  but at a higher cost.
+- `WHERE a = 5 AND b = 5` gave `Index Scan using training_pairs_a_b_idx`, cost 0.29..2.51,
+  estimate `rows=1`; the actual count is 100 (the live check: `b` determines `a`, because
+  `a` is the remainder of `b` divided by 100). The estimate differs from the actual by a
+  factor of 100. Kept for item 9; not asked in the tasks.
+
+**7.2 Column order (task 12).** Query F after `training_pairs_b_a_idx (b, a)` is created
+(the student predicted before the index existed):
+
+```
+Bitmap Heap Scan on training_pairs p  (cost=2.17..100.82 rows=100 width=4)
+```
+
+The first line is the student's; the line `Bitmap Index Scan on training_pairs_b_a_idx` below
+it was named by the student.
+
+Items, all three right on the first send:
+
+1. The total cost of F after the new index: smaller (predicted), 100.82 against 947.09.
+2. The first line of the plan, sent by the student: `Bitmap Heap Scan on training_pairs p
+   (cost=2.17..100.82 rows=100 width=4)`.
+3. The index named in the `Bitmap Index Scan` line: `training_pairs_b_a_idx`.
+
+- With `b` as the leading column the condition `b = 5` limits the part of the index that
+  is scanned; the plan uses the new index and the cost falls roughly ninefold.
+
+---
+
+## 8. Practice
+
+- Twelve tasks, twenty-nine items, steps 1 to 5 (task 1: 2 items, task 2: 3, task 3: 2, task
+  4: 3, task 5: 3, task 6: 2, task 7: 2, task 8: 2, task 9: 3, task 10: 1, task 11: 3, task 12: 3).
 - The student wrote the query of task 6, right on the first send.
 - The tutor read the plans and the index lists on the live database before each task.
 - Question of the student: why the planner chose `Index Scan` for half of the table
@@ -443,7 +517,7 @@ plans and the check above.
 
 ---
 
-## 8. Open questions
+## 9. Open questions
 
 1. **No migration history in the remote project** (`list_migrations` is empty; tables were
    created through the SQL Editor). Assessment, not fact: `supabase db push` into this
@@ -475,8 +549,8 @@ plans and the check above.
     unknown, not repeated since.
 13. **Planner statistics never gathered** (1.4): `reltuples` is -1 and there is no
     `last_analyze` for any table. To be checked again in item 9.
-14. **Training table `training_orders` and its two indexes** are to be dropped after the
-    topic (announced separately). The drop of the table drops its indexes.
+14. **Training tables `training_orders` and `training_pairs` with their indexes** are to be
+    dropped after the topic (announced separately). The drop of a table drops its indexes.
 15. **Cost of an index scan for half of the table** (6.3): the formula of 1438.54 and the
     effect of `correlation` are not checked in version 17.
 16. **PGExercises:** Joins done. Aggregates 1 to 10 done; 11 to 22 postponed again by the
@@ -485,7 +559,7 @@ plans and the check above.
 
 ---
 
-## 9. How the tutoring should run
+## 10. How the tutoring should run
 
 Carried from topic 4:
 
