@@ -51,6 +51,22 @@ returns to it in item 9.
 latest approved one (for EST-2025-014 that is revision 2, `estimates.id` 7). Not encoded
 in the schema.
 
+**1.7 Changes made to the live database in this topic (announced beforehand, run by the
+student in the SQL Editor on 2026-12-27).**
+
+- `CREATE TABLE training_orders (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id integer NOT NULL, status text NOT NULL)`, then 100000 rows by
+  `generate_series` (`customer_id` 1 to 100000, `status` open or closed, 50000 each), then
+  `ANALYZE training_orders`.
+- `CREATE INDEX training_orders_customer_idx ON training_orders (customer_id)` (task 8).
+- `CREATE INDEX training_orders_status_idx ON training_orders (status)` and
+  `ANALYZE training_orders` (task 9).
+- Earlier results that changed: the query of task 6 now returns 12 rows and 22 indexes in
+  total (the 19 of the project and 3 of `training_orders`). The tables of the project are
+  untouched.
+- The table is for this topic only and is dropped after it; the drop is announced
+  separately. Not yet dropped.
+
 ---
 
 ## 2. Plan of the topic
@@ -63,7 +79,7 @@ student accepted it (answer yes, 2026-12-13).
 | 1 | `EXPLAIN`: how to read a plan (node, `Seq Scan`, `cost`, `rows`, `width`, `Filter`) | 2 |
 | 2 | `EXPLAIN ANALYZE`: actual time, actual rows, `loops` | 2 |
 | 3 | Which indexes exist (`pg_indexes`); `PRIMARY KEY` and `UNIQUE` create indexes | 2 |
-| 4 | When an index is used: `Seq Scan` against `Index Scan`, selectivity | 3 |
+| 4 | When an index is used: `Seq Scan` against `Index Scan`, selectivity | 4 (3 planned) |
 | 5 | Multicolumn indexes: column order, the leading column | 2 |
 | 6 | Index, `ORDER BY` and `LIMIT` | 2 |
 | 7 | Partial indexes and indexes on expressions | 2 |
@@ -318,18 +334,116 @@ Items:
 
 ---
 
-## 6. Practice
+## 6. Step 4: when an index is used
 
-- Six tasks, fifteen items, steps 1 to 3 (task 1: 2 items, task 2: 3, task 3: 2, task 4: 3,
-  task 5: 3, task 6: 2).
+Tasks 7 to 10. Documentation: PostgreSQL 17, 11.1 Introduction,
+https://www.postgresql.org/docs/17/indexes-intro.html, 14.1.1 EXPLAIN Basics,
+https://www.postgresql.org/docs/17/using-explain.html, 52.27 pg_stats,
+https://www.postgresql.org/docs/17/view-pg-stats.html (excerpts only). By the excerpts of
+version 17: without an index the system scans the whole table row by row, which is
+inefficient when few rows are returned; with an index it can use a more efficient method;
+`CREATE INDEX name ON table (column)` creates one; `correlation` in `pg_stats` is the
+statistical correlation between the physical row order and the logical order of the column
+values, from -1 to +1. Not seen in a version 17 excerpt (seen in excerpts of version 8.3
+and 19): the planner may switch to a simple index scan if the condition is selective
+enough; a correlation near -1 or +1 makes an index scan estimated cheaper than near zero.
+
+**6.1 Tables of the project, two conditions (task 7).** Plans from the live database:
+
+```
+EXPLAIN SELECT di.id AS id, di.total AS total FROM delivery_items AS di WHERE di.id = 5;
+Index Scan using delivery_items_pk on delivery_items di  (cost=0.15..2.37 rows=1 width=26)
+  Index Cond: (id = 5)
+
+EXPLAIN SELECT di.id AS id, di.total AS total FROM delivery_items AS di WHERE di.site_id = 1;
+Seq Scan on delivery_items di  (cost=0.00..16.12 rows=2 width=26)
+  Filter: (site_id = 1)
+```
+
+Items, both right on the first send:
+
+1. The index named in the first plan: `delivery_items_pk`.
+2. The column of the second condition that is in no index of the table: `delivery_items.site_id`.
+
+- A condition on a primary key column uses `Index Scan` even on a table of 11 rows
+  (`materials.article_no = 'REBAR-12'` also gave `Index Scan using materials_article_no_uq`).
+  `context_08.md` expected `Seq Scan` on such tables (an assessment of the previous chat);
+  it did not hold (T4).
+
+**6.2 High selectivity (task 8).** Training table of 1.7. The student predicted before the
+index existed.
+
+```
+EXPLAIN ANALYZE SELECT t.id AS id FROM training_orders AS t WHERE t.customer_id = 777;
+```
+
+Without an index on `customer_id`: `Seq Scan`, cost 0.00..1791.00, actual rows 1, rows
+removed by filter 99999, execution 6.732 ms. After `training_orders_customer_idx`:
+`Index Scan using training_orders_customer_idx`, cost 0.29..2.51, actual rows 1, actual
+time 0.037 ms (the student's plan line).
+
+Items, both right on the first send:
+
+1. The node after creating the index: `Index Scan` (predicted).
+2. The first line of the plan after creating the index, sent by the student: `Index Scan
+   using training_orders_customer_idx`.
+
+**6.3 Low selectivity (task 9).**
+
+```
+EXPLAIN ANALYZE SELECT t.id AS id FROM training_orders AS t WHERE t.status = 'open';
+```
+
+Without an index on `status`: `Seq Scan`, cost 0.00..1791.00, estimate rows 49847, actual
+rows 50000. After `training_orders_status_idx` and `ANALYZE`: `Index Scan using
+training_orders_status_idx`, cost 0.29..1438.54, estimate rows 49937, actual rows 50000,
+actual time 12.321 ms (the student's plan line). With `enable_indexscan` and
+`enable_bitmapscan` off in one transaction the same query gave `Seq Scan` 0.00..1791.00.
+
+Items, all three right on the first send:
+
+1. The node predicted after creating the index: `Index Scan` (the tutor expected `Seq
+   Scan`, T4).
+2. The first line of the plan after creating the index, sent by the student.
+3. The plan with the smaller total cost: the one with the index (1438.54 against 1791.00).
+
+- Why the index plan is cheaper for half of the table: `pg_stats` for the table gives
+  `correlation` 0.49427 for `status` and 1 for `customer_id` and `id`; `n_distinct` of
+  `status` is 2, with frequencies 0.500633 and 0.499367. The rule that a correlation
+  near -1 or +1 makes an index scan estimated cheaper is from the excerpt of the version 19
+  page, not of 17. The formula of the cost 1438.54 was not checked.
+
+**6.4 No selectivity (task 10).**
+
+```
+EXPLAIN ANALYZE SELECT t.id AS id FROM training_orders AS t WHERE t.id > 0;
+```
+
+Run by the tutor: `Seq Scan on training_orders t  (cost=0.00..1791.00 rows=100000 width=4)
+(actual time=0.013..11.355 rows=100000 loops=1)`, `Filter: (id > 0)`, no `Rows Removed by
+Filter` line (every row passes). The condition `id > 99000` (1000 rows) gave an `Index Only
+Scan using training_orders_pkey` (index-only scans are not in the plan of the topic).
+
+Item 1, right on the first send: the node for `id > 0`: `Seq Scan` (predicted).
+
+The student asked why the plans came out so (after task 10); answered on the costs of the
+plans and the check above.
+
+---
+
+## 7. Practice
+
+- Ten tasks, twenty-three items, steps 1 to 4 (task 1: 2 items, task 2: 3, task 3: 2, task
+  4: 3, task 5: 3, task 6: 2, task 7: 2, task 8: 2, task 9: 3, task 10: 1).
 - The student wrote the query of task 6, right on the first send.
 - The tutor read the plans and the index lists on the live database before each task.
-- No question of the student about the topic so far.
+- Question of the student: why the planner chose `Index Scan` for half of the table
+  (after task 10); checked against the live database, see 6.3.
 - Pauses between messages: 2026-12-13 to 2026-12-20 to 2026-12-27.
 
 ---
 
-## 7. Open questions
+## 8. Open questions
 
 1. **No migration history in the remote project** (`list_migrations` is empty; tables were
    created through the SQL Editor). Assessment, not fact: `supabase db push` into this
@@ -361,13 +475,17 @@ Items:
     unknown, not repeated since.
 13. **Planner statistics never gathered** (1.4): `reltuples` is -1 and there is no
     `last_analyze` for any table. To be checked again in item 9.
-14. **PGExercises:** Joins done. Aggregates 1 to 10 done; 11 to 22 postponed again by the
+14. **Training table `training_orders` and its two indexes** are to be dropped after the
+    topic (announced separately). The drop of the table drops its indexes.
+15. **Cost of an index scan for half of the table** (6.3): the formula of 1438.54 and the
+    effect of `correlation` are not checked in version 17.
+16. **PGExercises:** Joins done. Aggregates 1 to 10 done; 11 to 22 postponed again by the
     student on 2026-12-13. Those with window functions (15 to 20, part of 22) are
     available since topic 7. The student decides when to return.
 
 ---
 
-## 8. How the tutoring should run
+## 9. How the tutoring should run
 
 Carried from topic 4:
 
