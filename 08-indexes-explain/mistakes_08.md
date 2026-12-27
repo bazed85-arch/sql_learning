@@ -8,7 +8,7 @@ Kept in three parts, because the three move independently:
 - **T - tutor.** Errors of the tutor: wording, data, sources, pointers.
 
 Records are kept during the session and written at the end of each major step.
-This file covers steps 1 to 4: ten tasks (23 items).
+This file covers steps 1 to 5: twelve tasks (29 items).
 
 ---
 
@@ -29,7 +29,7 @@ This file covers steps 1 to 4: ten tasks (23 items).
 
 ---
 
-## T - tutor (4)
+## T - tutor (5)
 
 | # | What was wrong |
 |---|---|
@@ -37,6 +37,7 @@ This file covers steps 1 to 4: ten tasks (23 items).
 | T2 | Task 6, item 2: the item asked whether the table holds both rows (present tense), while the data of the table already held them; the intended question was whether a unique index admits two NULLs. The answer no may come from this reading. The item could be read two ways, as T5 of topic 7 |
 | T3 | Task 5, summary: the line that `USING btree (...)` in `indexdef` names the index type and the columns in order was placed among the lines taken from the documentation; it comes from the query result and was not marked. A statement from a query result written as documentation text |
 | T4 | Tasks 7 to 10, expectations: `context_08.md` held that on tables of the project the planner would choose `Seq Scan`, and the tutor expected `Seq Scan` for `status = 'open'` (half of the table) with an index. Both did not hold on the live database (`Index Scan` for a primary key condition on 11 rows; `Index Scan` at cost 1438.54 against 1791.00 for half of the table). The tutor assumed the correlation of `status` was near zero and did not check `pg_stats` before the task. The student's predictions were right. An assessment carried and not checked, as T2 of topic 7 |
+| T5 | Task 12, reply after item 3: the message said that `training_orders` has nothing to do with the query, a sentence about a table that the query does not mention and that the student had not asked about. A slip in a message, as T6 of topic 7 |
 
 ---
 
