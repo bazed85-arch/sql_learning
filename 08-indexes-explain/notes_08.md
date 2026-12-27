@@ -78,9 +78,11 @@ Creating a training table on `generate_series` changes the live database. It is 
 before it is made and before it is dropped.
 
 **Section numbers of the documentation (version 17).** Confirmed against search excerpts
-of the version 17 pages on 2026-12-13: 14.1 Using EXPLAIN, 14.1.1 EXPLAIN Basics (page
-`using-explain.html`), the EXPLAIN command (`sql-explain.html`), 68.1 Row Estimation
-Examples (`row-estimation-examples.html`). The pages were not read to the end; anchors are
+of the version 17 pages on 2026-12-13 and 2026-12-27: 14.1 Using EXPLAIN, 14.1.1 EXPLAIN
+Basics, 14.1.2 EXPLAIN ANALYZE (page `using-explain.html`), the EXPLAIN command
+(`sql-explain.html`), 68.1 Row Estimation Examples (`row-estimation-examples.html`),
+52.11 pg_indexes (`view-pg-indexes.html`), 5.5 Constraints with 5.5.3 and 5.5.4
+(`ddl-constraints.html`). The pages were not read to the end; anchors are
 not given. Not confirmed for 17: 11.2, 11.5, 11.6, 11.7, 11.9 and the page
 `sql-createindex.html`.
 
@@ -164,16 +166,170 @@ Items, all three right on the first send:
 
 ---
 
-## 4. Practice
+## 4. Step 2: EXPLAIN ANALYZE
 
-- Two tasks, five items, step 1 (items 1 and 2 of task 1, items 1 to 3 of task 2).
-- The tutor read the plans on the live database before each task.
+Tasks 3 and 4. Documentation: PostgreSQL 17, 14.1.2 EXPLAIN ANALYZE,
+https://www.postgresql.org/docs/17/using-explain.html (excerpt only). By the excerpt: with
+the `ANALYZE` option, `EXPLAIN` actually executes the query and then displays the true row
+counts and the true run time accumulated within each plan node, along with the same
+estimates that a plain `EXPLAIN` shows. Not seen in a version 17 excerpt (given in the
+tasks as unchecked): the two numbers of `actual time`, the meaning of `loops`, the line
+`Rows Removed by Filter` (seen only in an excerpt of the version 12 page).
+
+**4.1 Actual rows and rows removed (task 3).**
+
+```sql
+EXPLAIN ANALYZE
+SELECT di.id AS id, di.total AS total
+FROM delivery_items AS di
+WHERE di.site_id = 1;
+```
+
+Plan from the live database (2026-12-27):
+
+```
+Seq Scan on delivery_items di  (cost=0.00..16.12 rows=2 width=26) (actual time=0.849..0.851 rows=6 loops=1)
+  Filter: (site_id = 1)
+  Rows Removed by Filter: 5
+Planning Time: 2.936 ms
+Execution Time: 0.930 ms
+```
+
+Items, both right on the first send:
+
+1. The `rows=` after `actual` in the `Seq Scan` line: 6.
+2. The 6 emitted rows plus the 5 removed rows (11) must match the row count of
+   `delivery_items`.
+
+- Times differ between runs; the student predicts rows and node types, not milliseconds.
+
+**4.2 Estimate against actual in a plan with several nodes (task 4).**
+
+```sql
+EXPLAIN ANALYZE
+SELECT s.code AS code, e.number AS number
+FROM sites AS s
+INNER JOIN estimates AS e ON e.site_id = s.id;
+```
+
+Plan from the live database (2026-12-27):
+
+```
+Hash Join  (cost=19.90..35.21 rows=420 width=64) (actual time=1.501..1.506 rows=8 loops=1)
+  Hash Cond: (e.site_id = s.id)
+  ->  Seq Scan on estimates e  (cost=0.00..14.20 rows=420 width=40) (actual time=0.605..0.606 rows=8 loops=1)
+  ->  Hash  (cost=14.40..14.40 rows=440 width=40) (actual time=0.870..0.871 rows=6 loops=1)
+        Buckets: 1024  Batches: 1  Memory Usage: 9kB
+        ->  Seq Scan on sites s  (cost=0.00..14.40 rows=440 width=40) (actual time=0.857..0.858 rows=6 loops=1)
+Planning Time: 6.182 ms
+Execution Time: 1.587 ms
+```
+
+Items, all three right on the first send:
+
+1. Actual rows of `Seq Scan on estimates e`: 8.
+2. The estimate `rows=420` of that node is compared with the row count of `estimates`.
+3. Lines with `actual` where `loops` is above 1: 0 (all four have `loops=1`).
+
+- The estimates 420 and 440 against the real 8 and 6 rows match the missing statistics
+  (1.4); assessment, not verified. `Hash Join` and `Hash` are covered in item 8.
+- `loops` above 1 did not occur on the live tables; it comes in item 8 on a training
+  table (assessment: a `Nested Loop` plan is not chosen on 6 and 8 rows).
+
+---
+
+## 5. Step 3: indexes of the project, pg_indexes
+
+Tasks 5 and 6. Documentation: PostgreSQL 17, 52.11 pg_indexes,
+https://www.postgresql.org/docs/17/view-pg-indexes.html, and 5.5 Constraints (5.5.3 Unique
+Constraints, 5.5.4 Primary Keys), https://www.postgresql.org/docs/17/ddl-constraints.html
+(excerpts only). By the excerpts: `pg_indexes` gives information about each index of the
+database, with `schemaname`, `tablename`, `indexname`, `tablespace` and `indexdef` (a
+reconstructed `CREATE INDEX` command); adding a unique constraint creates a unique B-tree
+index on its columns, adding a primary key creates a unique B-tree index on its columns
+and marks them `NOT NULL`.
+
+**5.1 Reading the indexes of two tables (task 5).**
+
+```sql
+SELECT i.tablename AS tablename, i.indexname AS indexname, i.indexdef AS indexdef
+FROM pg_indexes AS i
+WHERE i.schemaname = 'public'
+  AND i.tablename IN ('deliveries', 'delivery_items')
+ORDER BY i.indexname;
+```
+
+Result from the live database (2026-12-27): 4 rows.
+
+| `tablename` | `indexname` | columns in `indexdef` |
+|---|---|---|
+| deliveries | deliveries_pk | (id) |
+| deliveries | deliveries_supplier_id_delivery_note_number_year_no_uq | (supplier_id, delivery_note_number, year_no) |
+| delivery_items | delivery_items_delivery_id_line_no_uq | (delivery_id, line_no) |
+| delivery_items | delivery_items_pk | (id) |
+
+Items, all three right on the first send:
+
+1. Indexes of `delivery_items`: 2.
+2. The first column of `delivery_items_delivery_id_line_no_uq`: `delivery_id`.
+3. An index with `delivery_items.site_id` among its columns: no.
+
+- `delivery_items.site_id` is not in any index of its table (no index for the foreign key
+  column; the planned item 8 uses this).
+
+**5.2 Count of indexes per table (task 6), query written by the student.**
+
+```sql
+SELECT i.tablename AS tablename, count(i.indexname) AS index_count
+FROM pg_indexes AS i
+WHERE i.schemaname = 'public'
+GROUP BY i.tablename
+ORDER BY i.tablename;
+```
+
+Right on the first send. Result from the live database (2026-12-27): 11 rows, 19 indexes
+in total.
+
+| `tablename` | `index_count` |
+|---|---|
+| deliveries | 2 |
+| delivery_items | 2 |
+| estimate_items | 2 |
+| estimates | 2 |
+| material_unit_conversions | 1 |
+| materials | 2 |
+| sites | 2 |
+| supplier_materials | 1 |
+| suppliers | 2 |
+| unit_conversions | 1 |
+| units | 2 |
+
+Items:
+
+1. The query: right.
+2. `materials.article_no` is NULL for materials 3 and 7, and the index
+   `materials_article_no_uq` is unique: does `materials` hold both rows? The first answer
+   was no (E2). One question: how many of the 12 rows of `materials` have NULL in
+   `article_no` (2). Then yes.
+
+- A unique index does not treat two NULLs as equal, so both rows are stored. Source: the
+  data of the table and the comment in `seed.sql`; the version 17 page was not opened for
+  this.
+
+---
+
+## 6. Practice
+
+- Six tasks, fifteen items, steps 1 to 3 (task 1: 2 items, task 2: 3, task 3: 2, task 4: 3,
+  task 5: 3, task 6: 2).
+- The student wrote the query of task 6, right on the first send.
+- The tutor read the plans and the index lists on the live database before each task.
 - No question of the student about the topic so far.
 - Pauses between messages: 2026-12-13 to 2026-12-20 to 2026-12-27.
 
 ---
 
-## 5. Open questions
+## 7. Open questions
 
 1. **No migration history in the remote project** (`list_migrations` is empty; tables were
    created through the SQL Editor). Assessment, not fact: `supabase db push` into this
@@ -211,7 +367,7 @@ Items, all three right on the first send:
 
 ---
 
-## 6. How the tutoring should run
+## 8. How the tutoring should run
 
 Carried from topic 4:
 
