@@ -8,7 +8,7 @@ Kept in three parts, because the three move independently:
 - **T - tutor.** Errors of the tutor: wording, data, sources, pointers.
 
 Records are kept during the session and written at the end of each major step.
-This file covers steps 1 to 3: six tasks (15 items).
+This file covers steps 1 to 4: ten tasks (23 items).
 
 ---
 
@@ -29,13 +29,14 @@ This file covers steps 1 to 3: six tasks (15 items).
 
 ---
 
-## T - tutor (3)
+## T - tutor (4)
 
 | # | What was wrong |
 |---|---|
 | T1 | Task 1, summary: `cost` was described as the estimated cost until the first row and the full cost, in conditional units. The version 17 excerpts seen at that time showed only the `rows` and `width` text and the `COSTS` option text; the description of the start-up and total cost came from excerpts of older versions, and the unit was not seen in any excerpt. A summary written with more certainty than was checked, as T2 of topic 7 |
 | T2 | Task 6, item 2: the item asked whether the table holds both rows (present tense), while the data of the table already held them; the intended question was whether a unique index admits two NULLs. The answer no may come from this reading. The item could be read two ways, as T5 of topic 7 |
 | T3 | Task 5, summary: the line that `USING btree (...)` in `indexdef` names the index type and the columns in order was placed among the lines taken from the documentation; it comes from the query result and was not marked. A statement from a query result written as documentation text |
+| T4 | Tasks 7 to 10, expectations: `context_08.md` held that on tables of the project the planner would choose `Seq Scan`, and the tutor expected `Seq Scan` for `status = 'open'` (half of the table) with an index. Both did not hold on the live database (`Index Scan` for a primary key condition on 11 rows; `Index Scan` at cost 1438.54 against 1791.00 for half of the table). The tutor assumed the correlation of `status` was near zero and did not check `pg_stats` before the task. The student's predictions were right. An assessment carried and not checked, as T2 of topic 7 |
 
 ---
 
